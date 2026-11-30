@@ -15,6 +15,7 @@ import com.pedro.lab_control.repository.MovimentacaoRepository;
 import com.pedro.lab_control.repository.ProdutoRepository;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -117,9 +118,25 @@ public class ProdutoService {
 
     private List<ProdutoDTO> paraDTOs(List<Produto> produtos) {
         Map<Long, Lote> lotes = lotesMaisProximos(produtos);
+        Map<Long, Integer> saldos = saldosUtilizaveis(produtos);
         return produtos.stream()
-                .map(produto -> ProdutoDTO.from(produto, lotes.get(produto.getId())))
+                .map(produto -> ProdutoDTO.from(produto, lotes.get(produto.getId()),
+                        saldos.getOrDefault(produto.getId(), 0)))
                 .toList();
+    }
+
+    private Map<Long, Integer> saldosUtilizaveis(List<Produto> produtos) {
+        Set<Long> ids = produtos.stream().map(Produto::getId).collect(Collectors.toSet());
+        Map<Long, Integer> saldos = new HashMap<>();
+        LocalDate hoje = LocalDate.now();
+        for (Lote lote : loteRepository.findByQuantidadeGreaterThanOrderByDataValidadeAsc(0)) {
+            Long produtoId = lote.getProduto().getId();
+            boolean valido = lote.getDataValidade() == null || !lote.getDataValidade().isBefore(hoje);
+            if (ids.contains(produtoId) && valido) {
+                saldos.merge(produtoId, lote.getQuantidade(), Integer::sum);
+            }
+        }
+        return saldos;
     }
 
     private Map<Long, Lote> lotesMaisProximos(List<Produto> produtos) {

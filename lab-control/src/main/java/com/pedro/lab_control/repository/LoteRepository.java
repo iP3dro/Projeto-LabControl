@@ -19,7 +19,11 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
     @Query("SELECT l FROM Lote l WHERE l.quantidade > 0 AND l.dataValidade IS NOT NULL AND l.dataValidade <= :limite ORDER BY l.dataValidade")
     List<Lote> findVencendoAte(@Param("limite") LocalDate limite);
 
-    @Query("SELECT COALESCE(SUM(l.quantidade), 0) FROM Lote l WHERE l.produto.id = :produtoId")
+    @Query("""
+            SELECT COALESCE(SUM(l.quantidade), 0) FROM Lote l
+            WHERE l.produto.id = :produtoId
+              AND (l.dataValidade IS NULL OR l.dataValidade >= CURRENT_DATE)
+            """)
     Integer somarQuantidadePorProduto(@Param("produtoId") Long produtoId);
 
     boolean existsByProdutoId(Long produtoId);

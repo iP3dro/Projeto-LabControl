@@ -55,12 +55,25 @@ class PostgresIntegrationTest {
     @Test
     void findReporRespeitaRegraMenorQue() {
         Categoria categoria = salvarCategoria("Resinas");
-        salvarProduto("Igual ao minimo", categoria, 5, 5);
-        salvarProduto("Abaixo do minimo", categoria, 4, 5);
+        Produto igual = salvarProduto("Igual ao minimo", categoria, 0, 5);
+        loteRepository.save(lote(igual, LocalDate.now().plusDays(30), 5));
+        Produto abaixo = salvarProduto("Abaixo do minimo", categoria, 0, 5);
+        loteRepository.save(lote(abaixo, LocalDate.now().plusDays(30), 4));
 
         List<String> nomes = produtoRepository.findRepor().stream().map(Produto::getNome).toList();
 
         assertEquals(List.of("Abaixo do minimo"), nomes);
+    }
+
+    @Test
+    void loteVencidoNaoContaParaReposicao() {
+        Categoria categoria = salvarCategoria("Resinas");
+        Produto produto = salvarProduto("Somente vencido", categoria, 0, 5);
+        loteRepository.save(lote(produto, LocalDate.now().minusDays(1), 10));
+
+        List<String> nomes = produtoRepository.findRepor().stream().map(Produto::getNome).toList();
+
+        assertEquals(List.of("Somente vencido"), nomes);
     }
 
     @Test

@@ -56,7 +56,7 @@ export default function Movimentacoes() {
     }
     try {
       const response = await api.get<LoteDTO[]>('/lotes', { params: { produtoId: id } });
-      setLotes(response.data.filter((lote) => lote.quantidade > 0));
+      setLotes(response.data.filter((lote) => lote.quantidade > 0 && !lote.vencido));
     } catch {
       setLotes([]);
     }

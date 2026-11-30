@@ -18,11 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
@@ -72,7 +74,7 @@ class MovimentacaoServiceTest {
 
         service.registrarSaida(new SaidaRequest(1L, 10L, 3), usuario);
 
-        verify(loteRepository).save(argThat(lote -> lote.getQuantidade() == 2));
+        verify(loteRepository).saveAndFlush(argThat(lote -> lote.getQuantidade() == 2));
     }
 
     @Test
@@ -99,6 +101,19 @@ class MovimentacaoServiceTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> service.registrarEntrada(new EntradaRequest(999L, 1, null), usuario));
+    }
+
+    @Test
+    void conflitoDeVersaoNaSaidaLancaRegraDeNegocioComMensagemDeRecarga() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(10L)).thenReturn(Optional.of(lote(1L, 10L, 10)));
+        when(loteRepository.saveAndFlush(any(Lote.class)))
+                .thenThrow(new OptimisticLockingFailureException("conflito de versao simulado"));
+
+        RegraDeNegocioException ex = assertThrows(RegraDeNegocioException.class,
+                () -> service.registrarSaida(new SaidaRequest(1L, 10L, 8), usuario));
+
+        assertTrue(ex.getMessage().contains("alterado por outra operação"));
     }
 
     private Produto produto(Long id) {

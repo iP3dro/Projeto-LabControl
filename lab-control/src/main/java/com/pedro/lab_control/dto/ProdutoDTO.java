@@ -20,7 +20,12 @@ public record ProdutoDTO(
 ) {
 
     public static ProdutoDTO from(Produto produto, Lote loteMaisProximo) {
-        boolean repor = produto.getQuantidadeAtual() < produto.getQuantidadeMinima();
+        return from(produto, loteMaisProximo, produto.getQuantidadeAtual());
+    }
+
+    public static ProdutoDTO from(Produto produto, Lote loteMaisProximo, Integer quantidadeUtilizavel) {
+        int saldo = quantidadeUtilizavel != null ? quantidadeUtilizavel : 0;
+        boolean repor = saldo < produto.getQuantidadeMinima();
         String status = repor ? "REPOR" : "OK";
 
         LocalDate validade = loteMaisProximo != null ? loteMaisProximo.getDataValidade() : null;
@@ -35,7 +40,7 @@ public record ProdutoDTO(
         return new ProdutoDTO(
                 produto.getId(),
                 produto.getNome(),
-                produto.getQuantidadeAtual(),
+                saldo,
                 produto.getQuantidadeMinima(),
                 CategoriaDTO.from(produto.getCategoria()),
                 status,

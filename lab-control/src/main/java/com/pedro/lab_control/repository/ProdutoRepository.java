@@ -24,7 +24,11 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
 
     @Query("""
             SELECT p FROM Produto p
-            WHERE p.ativo = true AND p.quantidadeAtual < p.quantidadeMinima
+            WHERE p.ativo = true
+              AND (SELECT COALESCE(SUM(l.quantidade), 0) FROM Lote l
+                   WHERE l.produto.id = p.id
+                     AND (l.dataValidade IS NULL OR l.dataValidade >= CURRENT_DATE))
+                  < p.quantidadeMinima
             ORDER BY p.categoria.nome, p.nome
             """)
     List<Produto> findRepor();

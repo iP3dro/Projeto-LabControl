@@ -13,9 +13,11 @@ import com.pedro.lab_control.repository.LoteRepository;
 import com.pedro.lab_control.repository.MovimentacaoRepository;
 import com.pedro.lab_control.repository.ProdutoRepository;
 import com.pedro.lab_control.security.UsuarioAutenticado;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -36,39 +38,55 @@ public class MovimentacaoService {
 
     @Transactional
     public MovimentacaoDTO registrarEntrada(EntradaRequest request, UsuarioAutenticado usuario) {
-        Produto produto = buscarProduto(request.produtoId());
+        try {
+            Produto produto = buscarProduto(request.produtoId());
 
-        Lote lote = new Lote();
-        lote.setProduto(produto);
-        lote.setQuantidade(request.quantidade());
-        lote.setDataValidade(request.dataValidade());
-        lote.setDataEntrada(LocalDateTime.now());
-        loteRepository.save(lote);
+            Lote lote = new Lote();
+            lote.setProduto(produto);
+            lote.setQuantidade(request.quantidade());
+            lote.setDataValidade(request.dataValidade());
+            lote.setDataEntrada(LocalDateTime.now());
+            loteRepository.save(lote);
 
-        atualizarEstoque(produto);
-        return registrar(produto, lote, request.quantidade(), TipoMovimentacao.ENTRADA, usuario);
+            atualizarEstoque(produto);
+            return registrar(produto, lote, request.quantidade(), TipoMovimentacao.ENTRADA, usuario);
+        } catch (OptimisticLockingFailureException ex) {
+            throw new RegraDeNegocioException(
+                    "O registro foi alterado por outra operação. Recarregue os dados e tente novamente.");
+        }
     }
 
     @Transactional
     public MovimentacaoDTO registrarSaida(SaidaRequest request, UsuarioAutenticado usuario) {
-        Produto produto = buscarProduto(request.produtoId());
+        try {
+            Produto produto = buscarProduto(request.produtoId());
 
-        Lote lote = loteRepository.findById(request.loteId())
-                .orElseThrow(() -> new ResourceNotFoundException("Lote não encontrado."));
+            Lote lote = loteRepository.findById(request.loteId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Lote não encontrado."));
 
-        if (!lote.getProduto().getId().equals(produto.getId())) {
-            throw new RegraDeNegocioException("O lote selecionado não pertence ao produto informado.");
-        }
-        if (lote.getQuantidade() < request.quantidade()) {
+            if (!lote.getProduto().getId().equals(produto.getId())) {
+                throw new RegraDeNegocioException("O lote selecionado não pertence ao produto informado.");
+            }
+            if (lote.getDataValidade() != null && lote.getDataValidade().isBefore(LocalDate.now())) {
+                throw new RegraDeNegocioException(
+                        "Lote vencido em " + lote.getDataValidade() + ". Selecione um lote válido.");
+            }
+            if (lote.getQuantidade() < request.quantidade()) {
+                throw new RegraDeNegocioException(
+                        "Estoque insuficiente no lote. Disponível: " + lote.getQuantidade() + " unidade(s).");
+            }
+
+            lote.setQuantidade(lote.getQuantidade() - request.quantidade());
+            // Força o UPDATE (e a checagem de @Version) a ocorrer dentro deste método,
+            // permitindo capturar o conflito de concorrência aqui e não apenas no commit.
+            loteRepository.saveAndFlush(lote);
+
+            atualizarEstoque(produto);
+            return registrar(produto, lote, request.quantidade(), TipoMovimentacao.SAIDA, usuario);
+        } catch (OptimisticLockingFailureException ex) {
             throw new RegraDeNegocioException(
-                    "Estoque insuficiente no lote. Disponível: " + lote.getQuantidade() + " unidade(s).");
+                    "O registro foi alterado por outra operação. Recarregue os dados e tente novamente.");
         }
-
-        lote.setQuantidade(lote.getQuantidade() - request.quantidade());
-        loteRepository.save(lote);
-
-        atualizarEstoque(produto);
-        return registrar(produto, lote, request.quantidade(), TipoMovimentacao.SAIDA, usuario);
     }
 
     @Transactional(readOnly = true)
@@ -96,7 +114,9 @@ public class MovimentacaoService {
     private void atualizarEstoque(Produto produto) {
         Integer total = loteRepository.somarQuantidadePorProduto(produto.getId());
         produto.setQuantidadeAtual(total != null ? total : 0);
-        produtoRepository.save(produto);
+        // Força o UPDATE do produto (e a checagem de @Version) dentro da transação,
+        // evitando lost update no saldo derivado sob concorrência.
+        produtoRepository.saveAndFlush(produto);
     }
 
     private Produto buscarProduto(Long id) {
