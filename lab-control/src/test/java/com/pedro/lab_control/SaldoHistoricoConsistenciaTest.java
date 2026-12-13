@@ -1,10 +1,14 @@
 package com.pedro.lab_control;
 
+import com.pedro.lab_control.dto.DescarteRequest;
 import com.pedro.lab_control.dto.EntradaRequest;
 import com.pedro.lab_control.dto.SaidaRequest;
 import com.pedro.lab_control.exception.RegraDeNegocioException;
 import com.pedro.lab_control.model.Categoria;
+import com.pedro.lab_control.model.Lote;
+import com.pedro.lab_control.model.Movimentacao;
 import com.pedro.lab_control.model.Produto;
+import com.pedro.lab_control.model.TipoMovimentacao;
 import com.pedro.lab_control.repository.CategoriaRepository;
 import com.pedro.lab_control.repository.LoteRepository;
 import com.pedro.lab_control.repository.MovimentacaoRepository;
@@ -116,6 +120,26 @@ class SaldoHistoricoConsistenciaTest {
                 .anyMatch(p -> p.getId().equals(produto.getId()));
 
         assertTrue(aparece);
+    }
+
+    @Test
+    void descarteDeLoteVencidoRegistraMovimentacaoEZeraLote() {
+        Produto produto = criarProduto(0);
+        service.registrarEntrada(new EntradaRequest(produto.getId(), 10, LocalDate.now().minusDays(1)), usuario);
+        Long loteId = loteRepository.findByProdutoIdOrderByDataValidadeAscIdAsc(produto.getId()).get(0).getId();
+
+        service.registrarDescarte(new DescarteRequest(produto.getId(), loteId, null, "vencido"), usuario);
+
+        Lote loteFinal = loteRepository.findById(loteId).orElseThrow();
+        assertEquals(0, loteFinal.getQuantidade());
+
+        Movimentacao descarte = movimentacaoRepository.filtrar(produto.getId(), null).stream()
+                .filter(m -> m.getTipo() == TipoMovimentacao.DESCARTE)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(10, descarte.getQuantidade());
+        assertEquals("vencido", descarte.getMotivo());
+        assertEquals("uid-1", descarte.getUsuarioUid());
     }
 
     private Produto criarProduto(int quantidadeMinima) {

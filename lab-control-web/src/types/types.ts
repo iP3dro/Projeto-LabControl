@@ -31,13 +31,14 @@ export interface LoteDTO {
 
 export interface MovimentacaoDTO {
   id: number;
-  tipo: 'ENTRADA' | 'SAIDA';
+  tipo: 'ENTRADA' | 'SAIDA' | 'DESCARTE';
   quantidade: number;
   data: string;
   produtoId: number;
   produtoNome: string;
   loteId: number | null;
   usuarioEmail: string | null;
+  motivo?: string | null;
 }
 
 export interface CategoriaProdutos {

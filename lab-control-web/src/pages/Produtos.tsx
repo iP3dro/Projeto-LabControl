@@ -157,6 +157,18 @@ export default function Produtos() {
     }
   };
 
+  const descartarLote = async (lote: LoteDTO) => {
+    if (!window.confirm(`Descartar o lote #${lote.id} (${lote.quantidade} un)? Esta ação será registrada no histórico.`)) {
+      return;
+    }
+    try {
+      await api.post('/movimentacoes/descarte', { produtoId: lote.produtoId, loteId: lote.id });
+      await abrirLotes(lotesProduto!);
+    } catch (err) {
+      setErro(extrairErro(err, 'Não foi possível descartar o lote.'));
+    }
+  };
+
   return (
     <div className="page">
       <div className="page-header">
@@ -336,12 +348,13 @@ export default function Produtos() {
                     <th>Validade</th>
                     <th>Entrada</th>
                     <th>Situação</th>
+                    <th className="col-acoes">Ações</th>
                   </tr>
                 </thead>
                 <tbody>
                   {lotes.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="empty-cell">Nenhum lote registrado.</td>
+                      <td colSpan={6} className="empty-cell">Nenhum lote registrado.</td>
                     </tr>
                   ) : (
                     lotes.map((lote) => (
@@ -357,6 +370,13 @@ export default function Produtos() {
                             <span className="badge badge-vencido">Vencido</span>
                           ) : (
                             <span className="badge badge-ok">Disponível</span>
+                          )}
+                        </td>
+                        <td className="col-acoes">
+                          {lote.quantidade > 0 && (
+                            <button className="btn-acao btn-acao-danger" onClick={() => descartarLote(lote)}>
+                              Descartar
+                            </button>
                           )}
                         </td>
                       </tr>

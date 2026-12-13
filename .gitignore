@@ -5,6 +5,8 @@ coverage/
 .expo/
 *.tsbuildinfo
 
+docs/
+
 lab-control-mobile/.git-backup-mobile/
 
 .vscode/

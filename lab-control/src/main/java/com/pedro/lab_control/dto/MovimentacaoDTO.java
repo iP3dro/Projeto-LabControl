@@ -13,7 +13,8 @@ public record MovimentacaoDTO(
         Long produtoId,
         String produtoNome,
         Long loteId,
-        String usuarioEmail
+        String usuarioEmail,
+        String motivo
 ) {
 
     public static MovimentacaoDTO from(Movimentacao movimentacao) {
@@ -25,7 +26,8 @@ public record MovimentacaoDTO(
                 movimentacao.getProduto().getId(),
                 movimentacao.getProduto().getNome(),
                 movimentacao.getLote() != null ? movimentacao.getLote().getId() : null,
-                movimentacao.getUsuarioEmail()
+                movimentacao.getUsuarioEmail(),
+                movimentacao.getMotivo()
         );
     }
 }

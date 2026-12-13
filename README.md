@@ -35,7 +35,7 @@ O LabControl é um sistema Full-Stack desenvolvido como Projeto de TCC para cont
 - **Categoria** — agrupador dos produtos.
 - **Produto** — nome, quantidade mínima e categoria. A quantidade atual é um valor derivado (cache), sempre recalculado a partir dos lotes.
 - **Lote** — representa cada entrada física de um produto, com quantidade e data de validade próprias. A validade passou a ser controlada por lote.
-- **Movimentação** — histórico de entradas e saídas, com data, quantidade, lote relacionado e o usuário responsável (`usuario_uid` / `usuario_email`).
+- **Movimentação** — histórico de entradas, saídas e descartes, com data, quantidade, lote relacionado, motivo (opcional) e o usuário responsável (`usuario_uid` / `usuario_email`).
 
 O estoque **só é alterado por movimentações** — não é editado diretamente no cadastro do produto. Isso garante rastreabilidade e evita divergências entre o saldo e o histórico.
 
@@ -44,6 +44,7 @@ O estoque **só é alterado por movimentações** — não é editado diretament
 - Autenticação de usuários via Firebase.
 - CRUD de categorias e de produtos.
 - Registro de entradas (com validade opcional) e de saídas por lote.
+- Registro de descarte de lotes (vencidos/avariados), com autoria e motivo opcional.
 - Histórico completo de movimentações com autoria.
 - Alertas visuais de quantidade mínima (`REPOR` / `OK`).
 - Controle de validade por lote e alertas de vencimento.
@@ -106,6 +107,7 @@ O web sobe em `http://localhost:5173`. A URL da API é configurada por `VITE_API
 | GET | `/movimentacoes?produtoId=&tipo=` | Histórico de movimentações (com filtros) |
 | POST | `/movimentacoes/entrada` | Registra entrada (cria lote) |
 | POST | `/movimentacoes/saida` | Registra saída (consome lote) |
+| POST | `/movimentacoes/descarte` | Registra descarte (baixa total ou parcial de um lote) |
 | GET | `/relatorios/compras` | Relatório de compras por categoria |
 
 Produtos e categorias não são excluídos fisicamente: a exclusão virou **desativação** (soft-delete), preservando o histórico.

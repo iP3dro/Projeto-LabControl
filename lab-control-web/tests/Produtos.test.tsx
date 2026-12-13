@@ -121,4 +121,19 @@ describe('Produtos', () => {
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/produtos/1'));
   });
+
+  it('descartar lote apos confirmacao', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<Produtos />);
+    await waitFor(() => expect(screen.getByText('Resina A')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lotes' }));
+    await waitFor(() => expect(screen.getByText('Lotes — Resina A')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/movimentacoes/descarte', { produtoId: 1, loteId: 10 }),
+    );
+  });
 });

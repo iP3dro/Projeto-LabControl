@@ -3,7 +3,7 @@ import api from '../services/api';
 import type { LoteDTO, MovimentacaoDTO, ProdutoDTO } from '../types/types';
 import { extrairErro, formatDate, formatDateTime } from '../utils/utils';
 
-type Tipo = 'ENTRADA' | 'SAIDA';
+type Tipo = 'ENTRADA' | 'SAIDA' | 'DESCARTE';
 
 export default function Movimentacoes() {
   const [movimentacoes, setMovimentacoes] = useState<MovimentacaoDTO[]>([]);
@@ -49,14 +49,15 @@ export default function Movimentacoes() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtroProdutoId, filtroTipo]);
 
-  const carregarLotes = async (id: number) => {
+  const carregarLotes = async (id: number, novoTipo: Tipo = tipo) => {
     if (!id) {
       setLotes([]);
       return;
     }
     try {
       const response = await api.get<LoteDTO[]>('/lotes', { params: { produtoId: id } });
-      setLotes(response.data.filter((lote) => lote.quantidade > 0 && !lote.vencido));
+      const comEstoque = response.data.filter((lote) => lote.quantidade > 0);
+      setLotes(novoTipo === 'DESCARTE' ? comEstoque : comEstoque.filter((lote) => !lote.vencido));
     } catch {
       setLotes([]);
     }
@@ -67,12 +68,17 @@ export default function Movimentacoes() {
     setFormErro('');
     setMensagem('');
     setLoteId(0);
+    if (novoTipo === 'ENTRADA') {
+      setLotes([]);
+    } else if (produtoId) {
+      carregarLotes(produtoId, novoTipo);
+    }
   };
 
   const selecionarProduto = (id: number) => {
     setProdutoId(id);
     setLoteId(0);
-    if (tipo === 'SAIDA') {
+    if (tipo === 'SAIDA' || tipo === 'DESCARTE') {
       carregarLotes(id);
     }
   };
@@ -89,7 +95,7 @@ export default function Movimentacoes() {
       setFormErro('Informe uma quantidade válida.');
       return;
     }
-    if (tipo === 'SAIDA' && !loteId) {
+    if (tipo !== 'ENTRADA' && !loteId) {
       setFormErro('Selecione o lote.');
       return;
     }
@@ -104,14 +110,22 @@ export default function Movimentacoes() {
           quantidade: qtd,
           dataValidade: dataValidade || null,
         });
-      } else {
+      } else if (tipo === 'SAIDA') {
         await api.post('/movimentacoes/saida', { produtoId, loteId, quantidade: qtd });
+      } else {
+        await api.post('/movimentacoes/descarte', { produtoId, loteId, quantidade: qtd });
       }
       setQuantidade('');
       setDataValidade('');
       setLoteId(0);
-      setMensagem(tipo === 'ENTRADA' ? 'Entrada registrada com sucesso.' : 'Saída registrada com sucesso.');
-      if (tipo === 'SAIDA') {
+      setMensagem(
+        tipo === 'ENTRADA'
+          ? 'Entrada registrada com sucesso.'
+          : tipo === 'SAIDA'
+            ? 'Saída registrada com sucesso.'
+            : 'Descarte registrado com sucesso.',
+      );
+      if (tipo !== 'ENTRADA') {
         await carregarLotes(produtoId);
       }
       await carregar();
@@ -151,6 +165,13 @@ export default function Movimentacoes() {
           >
             Saída
           </button>
+          <button
+            type="button"
+            className={tipo === 'DESCARTE' ? 'active' : ''}
+            onClick={() => selecionarTipo('DESCARTE')}
+          >
+            Descarte
+          </button>
         </div>
 
         <form className="form-movimentacao" onSubmit={registrar}>
@@ -173,7 +194,7 @@ export default function Movimentacoes() {
               </select>
             </div>
 
-            {tipo === 'SAIDA' && (
+            {tipo !== 'ENTRADA' && (
               <div className="campo">
                 <label htmlFor="mov-lote">Lote</label>
                 <select
@@ -248,6 +269,7 @@ export default function Movimentacoes() {
             <option value="">Todos os tipos</option>
             <option value="ENTRADA">Entrada</option>
             <option value="SAIDA">Saída</option>
+            <option value="DESCARTE">Descarte</option>
           </select>
         </div>
 
@@ -276,7 +298,15 @@ export default function Movimentacoes() {
                     <tr key={movimentacao.id}>
                       <td>{formatDateTime(movimentacao.data)}</td>
                       <td>
-                        <span className={`badge ${movimentacao.tipo === 'ENTRADA' ? 'badge-ok' : 'badge-repor'}`}>
+                        <span
+                          className={`badge ${
+                            movimentacao.tipo === 'ENTRADA'
+                              ? 'badge-ok'
+                              : movimentacao.tipo === 'SAIDA'
+                                ? 'badge-repor'
+                                : 'badge-vencido'
+                          }`}
+                        >
                           {movimentacao.tipo}
                         </span>
                       </td>

@@ -1,5 +1,6 @@
 package com.pedro.lab_control.service;
 
+import com.pedro.lab_control.dto.DescarteRequest;
 import com.pedro.lab_control.dto.EntradaRequest;
 import com.pedro.lab_control.dto.MovimentacaoDTO;
 import com.pedro.lab_control.dto.SaidaRequest;
@@ -89,6 +90,45 @@ public class MovimentacaoService {
         }
     }
 
+    @Transactional
+    public MovimentacaoDTO registrarDescarte(DescarteRequest request, UsuarioAutenticado usuario) {
+        try {
+            Produto produto = buscarProduto(request.produtoId());
+
+            Lote lote = loteRepository.findById(request.loteId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Lote não encontrado."));
+
+            if (!lote.getProduto().getId().equals(produto.getId())) {
+                throw new RegraDeNegocioException("O lote selecionado não pertence ao produto informado.");
+            }
+            if (lote.getQuantidade() == 0) {
+                throw new RegraDeNegocioException("Este lote já está com estoque zerado.");
+            }
+
+            int quantidade = request.quantidade() != null ? request.quantidade() : lote.getQuantidade();
+
+            if (quantidade <= 0) {
+                throw new RegraDeNegocioException("A quantidade a descartar deve ser maior que zero.");
+            }
+            if (lote.getQuantidade() < quantidade) {
+                throw new RegraDeNegocioException(
+                        "Quantidade a descartar maior que o disponível no lote. Disponível: "
+                                + lote.getQuantidade() + " unidade(s).");
+            }
+
+            lote.setQuantidade(lote.getQuantidade() - quantidade);
+            // Força o UPDATE (e a checagem de @Version) dentro deste método,
+            // permitindo capturar o conflito de concorrência aqui e não apenas no commit.
+            loteRepository.saveAndFlush(lote);
+
+            atualizarEstoque(produto);
+            return registrar(produto, lote, quantidade, TipoMovimentacao.DESCARTE, usuario, request.motivo());
+        } catch (OptimisticLockingFailureException ex) {
+            throw new RegraDeNegocioException(
+                    "O registro foi alterado por outra operação. Recarregue os dados e tente novamente.");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<MovimentacaoDTO> listar(Long produtoId, TipoMovimentacao tipo) {
         return movimentacaoRepository.filtrar(produtoId, tipo).stream()
@@ -98,12 +138,18 @@ public class MovimentacaoService {
 
     private MovimentacaoDTO registrar(Produto produto, Lote lote, Integer quantidade,
                                       TipoMovimentacao tipo, UsuarioAutenticado usuario) {
+        return registrar(produto, lote, quantidade, tipo, usuario, null);
+    }
+
+    private MovimentacaoDTO registrar(Produto produto, Lote lote, Integer quantidade,
+                                      TipoMovimentacao tipo, UsuarioAutenticado usuario, String motivo) {
         Movimentacao movimentacao = new Movimentacao();
         movimentacao.setProduto(produto);
         movimentacao.setLote(lote);
         movimentacao.setQuantidade(quantidade);
         movimentacao.setTipo(tipo);
         movimentacao.setData(LocalDateTime.now());
+        movimentacao.setMotivo(motivo);
         if (usuario != null) {
             movimentacao.setUsuarioUid(usuario.uid());
             movimentacao.setUsuarioEmail(usuario.email());

@@ -1,5 +1,6 @@
 package com.pedro.lab_control.controller;
 
+import com.pedro.lab_control.dto.DescarteRequest;
 import com.pedro.lab_control.dto.EntradaRequest;
 import com.pedro.lab_control.dto.MovimentacaoDTO;
 import com.pedro.lab_control.dto.SaidaRequest;
@@ -44,5 +45,13 @@ public class MovimentacaoController {
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(movimentacaoService.registrarSaida(request, usuario));
+    }
+
+    @PostMapping("/descarte")
+    public ResponseEntity<MovimentacaoDTO> registrarDescarte(
+            @Valid @RequestBody DescarteRequest request,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(movimentacaoService.registrarDescarte(request, usuario));
     }
 }

@@ -1,5 +1,6 @@
 package com.pedro.lab_control.service;
 
+import com.pedro.lab_control.dto.DescarteRequest;
 import com.pedro.lab_control.dto.EntradaRequest;
 import com.pedro.lab_control.dto.MovimentacaoDTO;
 import com.pedro.lab_control.dto.SaidaRequest;
@@ -20,7 +21,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.OptimisticLockingFailureException;
 
+import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -114,6 +117,99 @@ class MovimentacaoServiceTest {
                 () -> service.registrarSaida(new SaidaRequest(1L, 10L, 8), usuario));
 
         assertTrue(ex.getMessage().contains("alterado por outra operação"));
+    }
+
+    @Test
+    void descarteTotalZeraLoteERegistraMotivo() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(10L)).thenReturn(Optional.of(lote(1L, 10L, 5)));
+        when(loteRepository.somarQuantidadePorProduto(1L)).thenReturn(0);
+        when(movimentacaoRepository.save(any(Movimentacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MovimentacaoDTO dto = service.registrarDescarte(new DescarteRequest(1L, 10L, null, "vencido"), usuario);
+
+        assertEquals(TipoMovimentacao.DESCARTE, dto.tipo());
+        assertEquals(5, dto.quantidade());
+        assertEquals("vencido", dto.motivo());
+        verify(loteRepository).saveAndFlush(argThat(lote -> lote.getQuantidade() == 0));
+    }
+
+    @Test
+    void descarteParcialDecrementaQuantidadeDoLote() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(10L)).thenReturn(Optional.of(lote(1L, 10L, 5)));
+        when(loteRepository.somarQuantidadePorProduto(1L)).thenReturn(2);
+        when(movimentacaoRepository.save(any(Movimentacao.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.registrarDescarte(new DescarteRequest(1L, 10L, 3, null), usuario);
+
+        verify(loteRepository).saveAndFlush(argThat(lote -> lote.getQuantidade() == 2));
+    }
+
+    @Test
+    void descarteDeLoteDeOutroProdutoLancaRegraDeNegocio() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(10L)).thenReturn(Optional.of(lote(2L, 10L, 5)));
+
+        assertThrows(RegraDeNegocioException.class,
+                () -> service.registrarDescarte(new DescarteRequest(1L, 10L, null, null), usuario));
+    }
+
+    @Test
+    void descarteDeLoteInexistenteLancaResourceNotFound() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.registrarDescarte(new DescarteRequest(1L, 99L, null, null), usuario));
+    }
+
+    @Test
+    void descarteAcimaDoEstoqueLancaRegraDeNegocio() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(10L)).thenReturn(Optional.of(lote(1L, 10L, 2)));
+
+        assertThrows(RegraDeNegocioException.class,
+                () -> service.registrarDescarte(new DescarteRequest(1L, 10L, 5, null), usuario));
+    }
+
+    @Test
+    void descarteDeLoteZeradoLancaRegraDeNegocio() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(10L)).thenReturn(Optional.of(lote(1L, 10L, 0)));
+
+        assertThrows(RegraDeNegocioException.class,
+                () -> service.registrarDescarte(new DescarteRequest(1L, 10L, null, null), usuario));
+    }
+
+    @Test
+    void conflitoDeVersaoNoDescarteLancaRegraDeNegocioComMensagemDeRecarga() {
+        when(produtoRepository.findById(1L)).thenReturn(Optional.of(produto(1L)));
+        when(loteRepository.findById(10L)).thenReturn(Optional.of(lote(1L, 10L, 10)));
+        when(loteRepository.saveAndFlush(any(Lote.class)))
+                .thenThrow(new OptimisticLockingFailureException("conflito de versao simulado"));
+
+        RegraDeNegocioException ex = assertThrows(RegraDeNegocioException.class,
+                () -> service.registrarDescarte(new DescarteRequest(1L, 10L, 5, null), usuario));
+
+        assertTrue(ex.getMessage().contains("alterado por outra operação"));
+    }
+
+    @Test
+    void listarMapeiaMovimentacoes() {
+        Movimentacao mov = new Movimentacao();
+        mov.setId(1L);
+        mov.setTipo(TipoMovimentacao.ENTRADA);
+        mov.setQuantidade(8);
+        mov.setData(LocalDateTime.now());
+        mov.setProduto(produto(1L));
+
+        when(movimentacaoRepository.filtrar(1L, TipoMovimentacao.ENTRADA)).thenReturn(List.of(mov));
+
+        List<MovimentacaoDTO> dtos = service.listar(1L, TipoMovimentacao.ENTRADA);
+
+        assertEquals(1, dtos.size());
+        assertEquals(TipoMovimentacao.ENTRADA, dtos.get(0).tipo());
     }
 
     private Produto produto(Long id) {

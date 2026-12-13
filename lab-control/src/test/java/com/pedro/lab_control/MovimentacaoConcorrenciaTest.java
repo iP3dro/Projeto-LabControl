@@ -149,6 +149,39 @@ class MovimentacaoConcorrenciaTest {
     }
 
     @Test
+    void entradasConcorrentesNoMesmoProdutoNaoCausamLostUpdateNoSaldo() throws Exception {
+        Produto produto = criarProduto();
+        int quantidadePorEntrada = 10;
+
+        List<Future<Boolean>> resultados = executarConcorrentemente(2, indice -> {
+            try {
+                service.registrarEntrada(new EntradaRequest(produto.getId(), quantidadePorEntrada, null), usuario);
+                return true;
+            } catch (RegraDeNegocioException | OptimisticLockingFailureException e) {
+                return false;
+            }
+        });
+
+        int sucessos = 0;
+        for (Future<Boolean> resultado : resultados) {
+            if (resultado.get(30, TimeUnit.SECONDS)) {
+                sucessos++;
+            }
+        }
+
+        assertTrue(sucessos >= 1, "Pelo menos uma entrada concorrente deveria ter sucesso");
+
+        Produto produtoFinal = produtoRepository.findById(produto.getId()).orElseThrow();
+        List<Lote> lotesPersistidos = loteRepository.findByProdutoIdOrderByDataValidadeAscIdAsc(produto.getId());
+        int somaLotes = lotesPersistidos.stream().mapToInt(Lote::getQuantidade).sum();
+
+        assertEquals(sucessos * quantidadePorEntrada, somaLotes,
+                "Apenas as entradas com sucesso devem deixar lotes persistidos (as demais sofrem rollback)");
+        assertEquals(somaLotes, produtoFinal.getQuantidadeAtual(),
+                "O saldo não pode sofrer lost update: deve ser igual à soma dos lotes persistidos");
+    }
+
+    @Test
     void salvarVersaoDesatualizadaLancaConflitoDeVersao() {
         Produto produto = criarProduto();
         service.registrarEntrada(new EntradaRequest(produto.getId(), 10, null), usuario);

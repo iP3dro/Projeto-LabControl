@@ -128,4 +128,25 @@ describe('Movimentacoes', () => {
       }),
     );
   });
+
+  it('registra um descarte de lote', async () => {
+    render(<Movimentacoes />);
+    await waitFor(() => expect(screen.getByText('a@b.com')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descarte' }));
+    fireEvent.change(screen.getByLabelText('Produto'), { target: { value: '1' } });
+
+    await waitFor(() => expect(screen.getByLabelText('Lote')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Lote'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Quantidade'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/movimentacoes/descarte', {
+        produtoId: 1,
+        loteId: 10,
+        quantidade: 2,
+      }),
+    );
+  });
 });

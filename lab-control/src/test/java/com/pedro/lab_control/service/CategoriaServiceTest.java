@@ -1,6 +1,7 @@
 package com.pedro.lab_control.service;
 
 import com.pedro.lab_control.dto.CategoriaDTO;
+import com.pedro.lab_control.dto.CategoriaRequest;
 import com.pedro.lab_control.exception.RegraDeNegocioException;
 import com.pedro.lab_control.exception.ResourceNotFoundException;
 import com.pedro.lab_control.model.Categoria;
@@ -100,6 +101,34 @@ class CategoriaServiceTest {
         when(produtoRepository.existsByCategoriaId(1L)).thenReturn(true);
 
         assertThrows(RegraDeNegocioException.class, () -> service.excluir(1L));
+    }
+
+    @Test
+    void salvarCriaCategoriaAtiva() {
+        when(categoriaRepository.save(any(Categoria.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CategoriaDTO dto = service.salvar(new CategoriaRequest("  Resinas  "));
+
+        assertTrue(dto.ativo());
+        assertEquals("Resinas", dto.nome());
+    }
+
+    @Test
+    void atualizarAlteraNome() {
+        when(categoriaRepository.findById(1L)).thenReturn(Optional.of(categoria(1L, "Resinas", true)));
+        when(categoriaRepository.save(any(Categoria.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CategoriaDTO dto = service.atualizar(1L, new CategoriaRequest("Porcelanas"));
+
+        assertEquals("Porcelanas", dto.nome());
+    }
+
+    @Test
+    void atualizarCategoriaInexistenteLancaErro() {
+        when(categoriaRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.atualizar(99L, new CategoriaRequest("Porcelanas")));
     }
 
     private Categoria categoria(Long id, String nome, boolean ativo) {

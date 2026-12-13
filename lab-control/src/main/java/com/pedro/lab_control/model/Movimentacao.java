@@ -34,6 +34,9 @@ public class Movimentacao {
     @Column(name = "usuario_email", length = 255)
     private String usuarioEmail;
 
+    @Column(length = 255)
+    private String motivo;
+
     public Movimentacao() {
     }
 
@@ -99,5 +102,13 @@ public class Movimentacao {
 
     public void setUsuarioEmail(String usuarioEmail) {
         this.usuarioEmail = usuarioEmail;
+    }
+
+    public String getMotivo() {
+        return motivo;
+    }
+
+    public void setMotivo(String motivo) {
+        this.motivo = motivo;
     }
 }
